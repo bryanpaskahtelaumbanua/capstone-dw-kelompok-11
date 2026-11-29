@@ -1,13 +1,14 @@
 {
   "metrik": {
-    "seri_silver": 4,
+    "seri_silver": 6,
     "rincian_dienkode": 94,
-    "baris_silver": 7495,
+    "baris_silver": 7572,
     "seri_panel": 1,
-    "baris_gold": 1939
+    "baris_gold": 1939,
+    "baris_tabel_nasional": 245
   },
   "seed": 0,
-  "data_hash": "56ae001b3cc5d23542383f99e52b63b5c5ad78d379edb030a09adcf4ca3bbb76",
+  "data_hash": "4f04ca5050948e9483f6a130eb27362b2126b08bd178946e4e96ff797a1b722a",
   "perangkat": "Windows AMD64 Python 3.13.7",
   "seri_silver": 6,
   "baris_silver": 7572
