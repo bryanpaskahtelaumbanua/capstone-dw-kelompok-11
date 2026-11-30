@@ -1,0 +1,66 @@
+Waktu eksekusi : 2026-11-30T22:36:32
+Commit HEAD    : c8a0dc4
+Branch aktif   : main
+panel.parquet sebelum pipeline : False
+
+=== EKSEKUSI PYTHON PIPELINE.PY ===
+data/raw: 14 berkas cocok dengan MANIFEST.csv
+                                            berkas      jenis  rekaman  baris
+                 bps/2026-10-17/json/sdg8_tpt.json pengamatan     2000   2000
+                       bps/2026-10-17/sdg8_tpt.csv pengamatan     2000   2000
+                 bps/2026-10-17/manifest_asal.json   metadata      845    845
+       wdi/2026-10-20/data/kelompok-07-hal-01.json pengamatan     2112    132
+               wdi/2026-10-20/metadata/sumber.json   metadata       71      0
+    wdi/2026-10-20/metadata/sumber2_indikator.json   metadata     1498      2
+   wdi/2026-10-20/metadata/sumber46_indikator.json   metadata      408      2
+ilostat/2026-10-20/data/DF_SDG_0852_SEX_AGE_RT.csv pengamatan      216    216
+ilostat/2026-10-20/data/DF_SDG_0852_SEX_DSB_RT.csv pengamatan       81     81
+ilostat/2026-10-20/data/DF_UNE_DEAP_SEX_AGE_RT.csv pengamatan     5424   5424
+   ilostat/2026-10-20/dsd/SDG_0852_SEX_AGE_RT.json   metadata      111    111
+   ilostat/2026-10-20/dsd/SDG_0852_SEX_DSB_RT.json   metadata      111    111
+   ilostat/2026-10-20/dsd/UNE_DEAP_SEX_AGE_RT.json   metadata      111    111
+         ilostat/2026-10-20/metadata/dataflow.json   metadata    26669  26669
+Pencocokan manifest: 14 dari 14 berkas terbaca, hash setiap baris sama dengan MANIFEST
+Berkas dibaca: 14, baris mentah (pengamatan): 9853, baris metadata: 27851
+ekstraksi  selesai dalam 0.3 s
+Silver tersimpan di C:\Users\User\workbench-workspace\data-wrangling\capstone-dw-kelompok-11\data\silver\silver.parquet (7,572 baris)
+silver     selesai dalam 0.4 s
+--> Tabel nasional Gold
+    var543: 61 periode punya baris Indonesia; 0 periode provinsi tanpa baris Indonesia (tidak diagregasi)
+                                                              baris  dari   sampai
+seri_kode           asal_nilai      rincian                                       
+SDG_0852_SEX_AGE_RT pembanding      SEX_T|AGE_YTHADULT_YGE15     24  2000     2023
+SDG_0852_SEX_DSB_RT pembanding      SEX_T|DSB_STATUS_TOTAL        9  2010     2023
+SL.UEM.TOTL.NE.ZS   pembanding      total                        42  1976     2023
+SL.UEM.TOTL.ZS      pembanding      total                        35  1991     2025
+UNE_DEAP_SEX_AGE_RT pembanding      SEX_T|AGE_YTHADULT_YGE15     74  1976  2023-Q3
+var543              baris_indonesia total                        61  1986  2026-02
+Tabel nasional tersimpan di C:\Users\User\workbench-workspace\data-wrangling\capstone-dw-kelompok-11\data\gold\tabel_nasional.parquet (245 baris)
+Panel Gold tersimpan di C:\Users\User\workbench-workspace\data-wrangling\capstone-dw-kelompok-11\data\gold\panel.parquet (1,939 baris, 38 provinsi)
+[gold] pilih_satu_nilai dipanggil; ringkasan baris tak-terpilih per aturan:
+                       alasan  jumlah_baris  nilai_berbeda_revisi
+                     terpilih          1939                     0
+            bukan_seri_var543          5572                     0
+  baris_nasional_wilayah_9999            61                     0
+          rincian_bukan_total             0                     0
+          satuan_bukan_persen             0                     0
+periode_bukan_feb_agu_tahunan             0                     0
+          snapshot_lebih_lama             0                     0
+           format_non_kanonik             0                     0
+           urutan_nama_berkas             0                     0
+gold       selesai dalam 0.3 s
+  [Validasi Silver] LOLOS 5/5 aturan (7572 baris).
+validasi   selesai dalam 0.0 s
+Periksa skema minimal: python -m src.common.skema data/silver/silver.parquet
+
+=== BUKTI PEMBENTUKAN & AUDIT KELUARAN BARU ===
+panel.parquet sesudah pipeline : True (12403 bytes)
+SHA-256 panel.parquet          : 53c461a2b48c8ddd968f99083960d7b6a580bf6929bba5c56beaf922e636cd97
+Dimensi panel.parquet          : 1939 baris x 7 kolom (38 provinsi)
+Duplikat kunci (wilayah_kode, nama_wilayah, periode) : 0
+Lineage 1:1 Gold -> Silver     : 1939/1939 baris cocok eksak (selisih_maks=0.0, _sha256_raw null=0)
+Contoh 3 baris lineage aktual  :
+ wilayah_kode nama_wilayah periode  var543_total status_anomali                 _berkas_raw                                                      _sha256_raw
+         1100         ACEH    1986          2.40         normal bps/2026-10-17/sdg8_tpt.csv 9d902bc126481bafd20b4429f7381944ca0ba7e363f08d697fd15149d4c3faa2
+         1100         ACEH    1987          1.67         normal bps/2026-10-17/sdg8_tpt.csv 9d902bc126481bafd20b4429f7381944ca0ba7e363f08d697fd15149d4c3faa2
+         1100         ACEH    1988          2.09         normal bps/2026-10-17/sdg8_tpt.csv 9d902bc126481bafd20b4429f7381944ca0ba7e363f08d697fd15149d4c3faa2
