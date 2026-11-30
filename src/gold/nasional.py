@@ -18,7 +18,8 @@ Aturan agregat provinsi (TIDAK dipakai, karena var543 menerbitkan baris Indonesi
 
 Rincian: hanya `total` (RINCIAN_TOTAL menimpa per seri bila Silver memakai nama lain).
 
-Jalankan: `python -m src.gold.nasional` (uji sintetis) atau `--cek` (Silver asli, tanpa menulis).
+Jalankan: `python -m src.gold.nasional` (uji sintetis); `--cek` (Silver asli, tanpa menulis);
+`--laporan` (tampilkan tabel hasil pipeline); `--md` (laporan + tabel lengkap ke reports/).
 """
 import sys
 from pathlib import Path
@@ -194,8 +195,58 @@ def bangun_tabel_nasional(silver=None, tulis: bool = True) -> pd.DataFrame:
     if tulis:
         GOLD.mkdir(parents=True, exist_ok=True)
         t.to_parquet(KELUARAN, index=False)
-        t.to_csv(KELUARAN.with_suffix(".csv"), index=False)
+        t.to_csv(KELUARAN.with_suffix(".csv"), index=False, lineterminator="\n")
         print(f"Tabel nasional tersimpan di {KELUARAN} ({len(t)} baris)")
+    return t
+
+
+# ---------------------------------------------------------------- laporan
+REPORT_MD = ROOT / "reports" / "tabel_nasional_gold.md"
+
+
+def _md_tabel(d: pd.DataFrame) -> str:
+    kol = list(d.columns)
+    baris = ["| " + " | ".join(kol) + " |", "|" + "---|" * len(kol)]
+    for r in d.itertuples(index=False):
+        baris.append("| " + " | ".join(str(x).replace("|", "\\|") for x in r) + " |")
+    return "\n".join(baris)
+
+
+def _md(t: pd.DataFrame) -> str:
+    kol = ["seri_kode", "periode", "jenis_periode", "rincian", "nilai_nasional", "satuan",
+           "asal_nilai", "_berkas_raw", "sha8"]
+    return _md_tabel(t.assign(sha8=t["_sha256_raw"].astype(str).str[:8])[kol])
+
+
+def laporan(t: pd.DataFrame = None, tulis_md: bool = False) -> pd.DataFrame:
+    """Tampilkan tabel nasional hasil pipeline: ringkasan per seri, berkas sumber, dan lineage."""
+    if t is None:
+        if not KELUARAN.exists():
+            raise FileNotFoundError(f"{KELUARAN} belum ada; jalankan `python pipeline.py` lebih dulu")
+        t = pd.read_parquet(KELUARAN)
+    _cek_lineage(t)
+    unik = not t.duplicated(["seri_kode", "periode"]).any()
+    ringkas = t.groupby("seri_kode").agg(
+        baris=("periode", "size"), dari=("periode", "min"), sampai=("periode", "max"),
+        asal=("asal_nilai", lambda x: ",".join(sorted(set(x)))))
+    print(ringkas.to_string())
+    print()
+    print(t.groupby(["seri_kode", "_berkas_raw"]).size().rename("baris").to_string())
+    print()
+    print(t["asal_nilai"].value_counts().rename("baris").to_string())
+    print(f"\ntotal {len(t)} baris | kunci (seri_kode, periode) unik: {unik} | "
+          f"lineage sama dengan MANIFEST: ya | baris tanpa _berkas_raw: {int(t['_berkas_raw'].isna().sum())}")
+    if tulis_md:
+        REPORT_MD.parent.mkdir(parents=True, exist_ok=True)
+        isi = ("# Tabel nasional Gold\n\n"
+               "Dibuat oleh `python -m src.gold.nasional --md` dari `data/gold/tabel_nasional.parquet` "
+               "(keluaran `python pipeline.py`). Satu baris per `seri_kode` x `periode`; `asal_nilai` "
+               "menyatakan asal angka, `_berkas_raw` berkas sumbernya, `sha8` delapan karakter awal "
+               "`_sha256_raw` (lengkapnya ada di tabel Gold).\n\n"
+               + _md_tabel(ringkas.reset_index())
+               + f"\n\nTotal {len(t)} baris.\n\n" + _md(t) + "\n")
+        REPORT_MD.write_text(isi, encoding="utf-8", newline="\n")
+        print(f"Tabel lengkap tersimpan di {REPORT_MD}")
     return t
 
 
@@ -232,5 +283,7 @@ def uji_sintetis():
 if __name__ == "__main__":
     if "--cek" in sys.argv:
         bangun_tabel_nasional(None, tulis=False)
+    elif "--laporan" in sys.argv or "--md" in sys.argv:
+        laporan(tulis_md="--md" in sys.argv)
     else:
         uji_sintetis()
