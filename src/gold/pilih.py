@@ -91,4 +91,6 @@ def simpan(terpilih, tidak, ringkasan, gold_dir: Path = DEFAULT_GOLD_DIR) -> Pat
     out = gold_dir / "ringkasan_pemilihan.csv"
     atas = pd.DataFrame({"alasan": ["terpilih"], "jumlah_baris": [len(terpilih)], "nilai_berbeda_revisi": [0]})
     pd.concat([atas, ringkasan], ignore_index=True).to_csv(out, index=False)
+    print("[gold] pilih_satu_nilai dipanggil; ringkasan baris tak-terpilih per aturan:")
+    print(pd.concat([atas, ringkasan], ignore_index=True).to_string(index=False))
     return out
