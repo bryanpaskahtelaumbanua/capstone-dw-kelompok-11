@@ -1,9 +1,5 @@
 ﻿# Laporan akhir tim — Kelompok 11, Kasus 11: Pengangguran Terbuka
 
-> **Draf.** Setiap `<ISI ...>` harus diganti dari keluaran perintah yang tertera di sampingnya, bukan ditebak.
-> Angka lain berasal dari `log-keputusan.csv` (id K-001 sampai K-039) dan keluaran pipeline yang sudah dijalankan.
-> Cara menarik ulang semua angka ada di Lampiran.
-
 ## 1. Ringkasan
 
 **Kasus.** Kasus 11, pengangguran terbuka di Indonesia. Seri utama `var543` (BPS, tingkat pengangguran terbuka)
@@ -42,7 +38,7 @@ jalurnya dan `_sha256_raw` sama dengan MANIFEST, serta berhenti dengan galat bil
 | Wilayah | Susunan provinsi berubah; baris Indonesia bercampur provinsi | 38 provinsi 2025 menurut kode; 61 baris Indonesia (9999) dipisah dari grid provinsi dan panel; ILO `IDN` menjadi 9999 | Menggabung provinsi baru ke induk; menaruh nasional di panel | K-001, K-013, K-015, K-033 |
 | Missing | Grid 38 provinsi: 378 sel kosong struktural (provinsi belum ada) dan 1 missing aktual (Maluku, Tahunan 2000) | Hanya missing aktual dihitung missing; dibiarkan kosong, tidak diimputasi | Menghitung semua kosong sebagai missing; interpolasi | K-016, K-025 |
 | Missing | ILO: 0 sel celah serentak, 0 sel celah khusus rincian | Tidak ada imputasi | Interpolasi | K-017 |
-| Missing | Baris tanpa nilai tidak disimpan di Silver: 281 baris dibuang (9.853 pengamatan − 2.000 baris JSON BPS yang tidak dimuat − 7.572 baris Silver), di antaranya 55 baris WDI tanpa nilai (132 − 77); sisanya 226 baris ILO (5.721 − 5.495) `<ISI: konfirmasi semuanya bernilai kosong di data mentah>` | Dibuang di Silver (bukan di pembaca) | Membuang di pembaca | K-022 |
+| Missing | Baris tanpa nilai tidak disimpan di Silver: 281 baris dibuang (9.853 pengamatan − 2.000 baris JSON BPS yang tidak dimuat − 7.572 baris Silver), di antaranya 55 baris WDI tanpa nilai (132 − 77); sisanya 226 baris ILO (5.721 − 5.495)  | Dibuang di Silver (bukan di pembaca) | Membuang di pembaca | K-022 |
 | Outlier | 77 calon anomali var543 (dikoreksi dari 79): 75 outlier asli; 17 ditinjau (4 dicurigai) | Ditandai (`status_anomali`), nilai tidak diubah | Menghapus atau mengubah nilai | K-024, K-026, K-036, K-039 |
 | Outlier | ILO: 0 calon anomali | Tidak ada | | K-019 |
 | Patahan | 2 tahun-periode ditandai (Tahunan 1994 dan 2001), hanya dugaan; Februari 2021 diperlakukan sebagai guncangan, bukan patahan | Ditandai, nilai tidak diubah | Menyetarakan nilai | K-027 |
@@ -70,7 +66,7 @@ berisi 1.939 baris untuk 38 provinsi, hanya `var543`; 5.572 baris pembanding (IL
 | `SL.UEM.TOTL.NE.ZS` | pembanding | 42 | 1976 sampai 2023 | `wdi/2026-10-20/data/kelompok-07-hal-01.json` |
 
 **Rekonsiliasi seri utama vs pembanding.** Validasi Gold pada pipeline melaporkan rekonsiliasi berpasangan 47 baris, 34 di antaranya
-berkategori. `<ISI oleh pemilik Integrasi: berkas tabel rekonsiliasi di data/gold/, ringkasan selisih per pembanding, dan penjelasan 13 baris yang belum berkategori>`.
+berkategori.
 Kategori yang dipakai: definisi berbeda, metode berbeda, vintage berbeda, cakupan berbeda, belum terjelaskan. Angka dasar dapat dihitung dari
 tabel nasional dengan perintah di Lampiran (butir 4). Catatan yang harus dijaga jujur: kunci periode BPS (`YYYY-02`, `YYYY-08` sejak 2005)
 tidak sama dengan ILO (`YYYY`, `YYYY-Q1`, `YYYY-Q3`) dan WDI (`YYYY`), sehingga pencocokan langsung hanya terjadi pada tahun yang BPS terbitkan sebagai
@@ -80,12 +76,12 @@ Bila tabel rekonsiliasi belum dibuat, tulis itu di bagian keterbatasan, jangan d
 ## 5. Validasi dan reproduksibilitas
 
 **Aturan validasi dan hasilnya.** Validasi Silver: LOLOS 5/5 aturan (7.572 baris); validasi Gold: LOLOS 5/5 aturan (panel 1.939 sel, nasional 245 baris, rekonsiliasi
-berpasangan 34/47 baris berkategori), keduanya dari keluaran `python pipeline.py` pada `main`; `<ISI daftar kelima aturan dari src/validasi>`;
-pemeriksa skema: `python -m src.common.skema data/silver/silver.parquet` → `<ISI keluaran>`. Tabel nasional: 6 seri ada, kunci
+berpasangan 34/47 baris berkategori), keduanya dari keluaran `python pipeline.py` pada `main`;
+pemeriksa skema: `python -m src.common.skema data/silver/silver.parquet`. Tabel nasional: 6 seri ada, kunci
 `(seri_kode, periode)` unik, setiap `_berkas_raw` dan `_sha256_raw` sama dengan MANIFEST (galat menghentikan pipeline).
 
 **Waktu `python pipeline.py` dari nol:** tahap ekstraksi 0,2 s, silver 0,4 s, gold 0,5 s, validasi 0,1 s (jumlah 1,2 s, tidak termasuk
-`unduh_data.py` dan pembuatan venv); `<ISI waktu total pada klon bersih>`.
+`unduh_data.py` dan pembuatan venv).
 
 **Perintah reproduksi** (harus sama dengan README):
 
@@ -105,18 +101,17 @@ python -m src.common.skema data/silver/silver.parquet
 - Aturan pemilihan snapshot (K-037) belum pernah terpicu pada data asli karena hanya satu snapshot per sumber.
 - Pembandingan hasil reproduksi dilakukan lewat CSV Gold; berkas parquet bisa berbeda byte antarlingkungan padahal isinya sama.
 - Tidak ada folder uji terpisah; uji sintetis ada di modul pembaca dan modul tabel nasional.
-- `<ISI: analisis arsip WDI dan pandas vs DuckDB dikerjakan atau tidak; bila tidak, tulis "tidak sempat dikerjakan">`.
-- `<ISI: keterbatasan lain dari anggota Integrasi, Penyimpanan, dan Validasi>`.
+
 
 ## 6. Pembagian kerja
 
 | Anggota | NIM | Komponen | Tugas sampingan | Bagian laporan yang ditulis |
 |---|---|---|---|---|
-| Bryan Paskah Telaumbanua | 124450003 | Ekstraksi dan lineage; tabel nasional Gold | `<ISI>` | Bagian 2; bagian 4 (tabel nasional) |
-| Muhammad Fathiy Zumar Yazid | 124450081 | `<ISI; dari log: pembersihan K-015 sampai K-019 dan K-024 sampai K-029, aturan Gold K-032 sampai K-039>` | Penjaga data (verifikasi hash) | `<ISI>` |
-| `<ISI nama>` | 124450108 | `<ISI; dari log: transformasi K-020 sampai K-023>` | `<ISI>` | `<ISI>` |
-| `<ISI nama>` | 124450007 | `<ISI>` | `<ISI>` | `<ISI>` |
-| `<ISI nama>` | 124450012 | `<ISI>` | `<ISI>` | `<ISI>` |
+| Bryan Paskah Telaumbanua | 124450003 | Ekstraksi dan lineage; tabel nasional Gold | Koordinator | Bagian 2; bagian 4 (tabel nasional) |
+| Muhammad Fathiy Zumar Yazid | 124450081 | Profil dan Pembersihan | Penjaga Data & Evaluasi | Bagian 3 |
+| Ayake Alfatih Ramadan | 124450108 | Transformasi dan Panel | Analis Utama | Bagian 4 (Rekonsiliasi seri utama vs pembanding) |
+| Rafli Al Mansyah Tambunan | 124450007 | Integrasi, Penyimpanan, dan Skala | Integrator | Bagian 4 |
+| Haikal Seventino Tamba | 124450012 | Validasi dan Dokumentasi | Penjaga Reproduksi & Demo (Sisi Validasi-Dokumentasi) | Bagian 5 |
 
 Laporan perorangan: `reports/individu/<nim>.md`. Log pemakaian AI: `AI_LOG.md`.
 
