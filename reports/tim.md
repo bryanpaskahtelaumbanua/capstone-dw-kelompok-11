@@ -1,78 +1,145 @@
-﻿# Laporan tim — Kelompok 11_DW_RB, Kasus 11 Pengangguran Terbuka (SDG 8.5.2)
+﻿# Laporan akhir tim — Kelompok 11, Kasus 11: Pengangguran Terbuka
 
-Satu dokumen bersama, enam bagian. Angka harus dapat ditarik ulang dari `data/silver`, `data/gold`,
-dan `log-keputusan.csv` yang sudah di-*commit*.
+> **Draf.** Setiap `<ISI ...>` harus diganti dari keluaran perintah yang tertera di sampingnya, bukan ditebak.
+> Angka lain berasal dari `log-keputusan.csv` (id K-001 sampai K-039) dan keluaran pipeline yang sudah dijalankan.
+> Cara menarik ulang semua angka ada di Lampiran.
 
-## Ringkasan
-Kasus 11 menganalisis indikator Tingkat Pengangguran Terbuka (SDG 8.5.2) pada seri utama BPS (`var543`, 38 provinsi dan nasional, 1986–2026-02) serta 5 seri pembanding nasional dari WDI dan ILOSTAT (`SL.UEM.TOTL.ZS`, `SL.UEM.TOTL.NE.ZS`, `SDG_0852_SEX_AGE_RT`, `SDG_0852_SEX_DSB_RT`, `UNE_DEAP_SEX_AGE_RT`). Seluruh 14 berkas mentah tervalidasi SHA-256 dan diseragamkan menjadi 7.572 baris observasi valid pada lapisan Silver (`data/silver/silver.parquet`).
+## 1. Ringkasan
 
-## Data dan lineage
-*(Draf — dilengkapi pada Sprint 2–3 bersama komponen Ekstraksi)*
+**Kasus.** Kasus 11, pengangguran terbuka di Indonesia. Seri utama `var543` (BPS, tingkat pengangguran terbuka)
+untuk 38 provinsi dan Indonesia. Seri pembanding nasional: `SDG_0852_SEX_AGE_RT`, `SDG_0852_SEX_DSB_RT`,
+`UNE_DEAP_SEX_AGE_RT` (ILOSTAT), `SL.UEM.TOTL.ZS`, dan `SL.UEM.TOTL.NE.ZS` (World Bank WDI).
 
-## Masalah data dan penanganannya
+**Temuan utama tentang kualitas data.** Deret TPT BPS bersih dan konsisten antarformat (CSV dan JSON identik pada
+2.000 dari 2.000 nilai, 0 kunci kembar, hanya 1 sel yang benar-benar hilang), tetapi perbandingannya dengan ILO dan WDI
+tidak dapat dilakukan langsung karena periodenya berbeda (BPS Februari/Agustus, ILO triwulan Q1/Q3 dan tahunan, WDI tahunan)
+dan 75 dari 77 calon anomali adalah outlier asli yang tidak boleh diperbaiki.
 
-| ID Log | Kategori Masalah | Seri Terdampak | Temuan & Jumlah Terdampak | Keputusan Penanganan | Alternatif yang Ditolak |
-|---|---|---|---|---|---|
-| `K-001` | Pemekaran wilayah | Semua (`var543`) | Perubahan jumlah provinsi sejak 1986 hingga susunan 38 provinsi tahun 2025 (`1100` s.d. `9700`). | Menyeragamkan kode wilayah ke susunan 38 provinsi tahun 2025; provinsi pemekaran memakai data sejak tahun berdiri dan provinsi induk dibiarkan apa adanya. | Menggabungkan provinsi baru ke induk dengan bobot penduduk atau membuang provinsi pemekaran. |
-| `K-002` | Granularitas level & periode campur | `var543` | Terdapat 61 baris agregat nasional (`9999` Indonesia) tercampur dengan 1.939 baris provinsi, serta periode campur (`Tahunan`, `Februari`, `Agustus`). | Memisahkan baris nasional (`9999`) dari grid 38 provinsi dan mempertahankan periode asli (`YYYY`, `YYYY-02`, `YYYY-08`) di Silver tanpa merata-ratakan. | Menggabungkan baris nasional ke grid provinsi atau merata-ratakan Februari dan Agustus menjadi tahunan di Silver. |
-| `K-003` | Kekosongan struktural vs *missing* | `var543` | Dari 379 sel kosong pada grid 38 provinsi × periode, 378 sel merupakan kekosongan struktural sebelum provinsi pemekaran berdiri atau sebelum seri terbit. | Membedakan kekosongan struktural (belum terbentuk/terbit) dari *missing value* operasional dan hanya menyimpan observasi valid di Silver. | Menganggap seluruh 379 sel kosong pada grid sebagai *missing value* seragam. |
-| `K-004` | Ketidaksesuaian satuan & kode SDG | Semua (6 seri) | Satuan mentah berbeda antar-sumber (`Persen` BPS, `PT` ILOSTAT, `None` WDI) serta kode SDG WDI kosong (`—`) di katalog awal (7.572 baris). | Menyeragamkan seluruh satuan menjadi `persen` dan menetapkan kode SDG `8.5.2` pada `SL.UEM.TOTL.ZS` dan `SL.UEM.TOTL.NE.ZS` sesuai metadata WDI. | Membiarkan satuan heterogen atau membiarkan kode SDG kosong di katalog. |
-| `K-005` | Duplikasi format sumber BPS | `var543` | Berkas `sdg8_tpt.csv` (2.000 baris) dan `json/sdg8_tpt.json` (2.000 baris) terbukti 100% identik (0 selisih nilai maupun periode). | Menggunakan berkas CSV BPS terstruktur sebagai sumber Silver (`bps/2026-10-17/sdg8_tpt.csv`) sehingga mengeliminasi 2.000 baris duplikat JSON. | Memuat kedua format CSV dan JSON BPS sekaligus ke tabel Silver. |
-| `K-006` | Encoding dimensi, triwulan, & nilai null | Seri ILOSTAT & WDI | Rincian dimensi `SEX`, `AGE`, dan `DSB` ILOSTAT belum ter-encode (94 kombinasi unik di Silver), frekuensi tahunan (`A`) bercampur triwulanan (`Q`), serta terdapat 281 observasi bernilai `null`. | Meng-encode dimensi rincian (`SEX|AGE` dan `SEX|DSB`), memisahkan format `tahun` (`YYYY`) dan `triwulan` (`YYYY-Q1..Q4`), serta membuang 281 baris `null` sesuai skema Silver. | Mengabaikan rincian dimensi (menyebabkan bentrok kunci unik Silver) atau menyimpan nilai `null`. |
+## 2. Data dan lineage
 
-*Catatan deteksi anomali (`reports/profil/daftar_calon_anomali.csv`): ditemukan 79 calon anomali pada `var543` berdasarkan metode IQR dan Z-score (ditandai pada tahap profil tanpa mengubah nilai mentah, untuk diklasifikasikan lebih lanjut pada tahap pembersihan dan rekonsiliasi).*
+| Sumber | Berkas | Format mentah | Snapshot | Baris pengamatan | Baris metadata |
+|---|---:|---|---|---:|---:|
+| BPS | 3 | CSV datar dan JSON WebAPI (`datacontent`), `manifest_asal.json` | 2026-10-17 | 4.000 (2.000 + 2.000) | 845 |
+| WDI | 4 | JSON larik dua unsur (1 berkas data, 3 metadata) | 2026-10-20 | 132 dari 2.112 rekaman (77 bernilai) | 4 |
+| ILOSTAT | 7 | SDMX-CSV (3), DSD SDMX-JSON (3), `dataflow.json` | 2026-10-20 | 5.721 (216 + 81 + 5.424) | 27.002 |
+| **Total** | **14** | | | **9.853** | **27.851** |
 
-## Integrasi dan rekonsiliasi
-*(Kartu #33 ? disusun dari `data/silver/silver.parquet` [7.572 baris], `data/gold/panel.parquet` [1.939 baris, 38 provinsi], tabel nasional Gold `data/gold/tabel_nasional.csv` / `data/gold/tabel_nasional.parquet` [245 baris, pembangkit: `src/gold/nasional.py`], serta tabel rekonsiliasi lebar `results/124450007/tabel_nasional.csv` [47 baris tahunan, pembangkit: `src/skala/tabel_nasional.py`])*
+**Lineage.** `_berkas_raw` adalah jalur relatif terhadap `data/raw/`; `_sha256_raw` diambil dari `src.common.manifest`
+(sumber: `MANIFEST.csv`), tidak ditulis tangan. Tahap ekstraksi memeriksa untuk setiap berkas bahwa `_berkas_raw` sama dengan
+jalurnya dan `_sha256_raw` sama dengan MANIFEST, serta berhenti dengan galat bila ada berkas manifest yang tidak terbaca
+(14 dari 14 terbaca; K-014). Tabel nasional Gold memeriksa hal yang sama sebelum disimpan. Pembaca tidak membersihkan apa pun
+(K-002 sampai K-014); pemilihan dan penyeragaman dilakukan di Silver dan Gold.
 
-### 1. Skema Integrasi Lapisan Gold, Sumber Tabel Rekonsiliasi, dan Kunci Penggabungan
-Integrasi pada lapisan Gold memisahkan secara ketat dua tingkat granularitas agar tidak terjadi agregasi ganda maupun percampuran unit analisis (`K-002`, `K-023`, `K-032`, `K-033`):
-1. **Panel Provinsi (`data/gold/panel.parquet` ? Kartu #26, pembangkit `src/gold/panel.py`)**: Dibentuk dari seri utama BPS `var543` tingkat provinsi (`wilayah_kode != 9999`, 38 provinsi susunan 2025 sesuai `K-001`) melalui operasi `.pivot()` ketat pada kunci unik `(wilayah_kode, nama_wilayah, periode)`. Sebanyak **1.939 baris** panel terbentuk (mempertahankan granularitas periode asli `YYYY` untuk 1986?2004 dan `YYYY-02`/`YYYY-08` untuk 2005?2026-02 sesuai `K-035` dan `K-038`), sementara **5.556 baris** Silver lainnya dikeluarkan sesuai `K-023` dan `K-032`. Setiap sel Gold mempertahankan jejak ketelusuran 1:1 ke Silver melalui `_berkas_raw` dan `_sha256_raw` serta penanda anomali Sprint 1 (`1.862` `normal`, `75` `outlier_asli`, `2` `patahan_seri` sesuai `K-036`).
-2. **Tabel Nasional Gold (`data/gold/tabel_nasional.csv` & `data/gold/tabel_nasional.parquet` ? 245 baris, pembangkit `src/gold/nasional.py`)**: Memuat deret tingkat nasional (`wilayah_kode = 9999`) dari seluruh 6 seri pada kunci komposit `(seri_kode, periode, rincian)`:
-   * `var543` (**61 baris**, `asal_nilai = baris_indonesia`): memakai baris agregat Indonesia resmi yang diterbitkan BPS tanpa menghitung rata-rata antarprovinsi (`K-030`).
-   * `SL.UEM.TOTL.NE.ZS` (**42 baris**, `asal_nilai = pembanding`) dan `SL.UEM.TOTL.ZS` (**35 baris**, `asal_nilai = pembanding`): seri pembanding WDI tingkat nasional (`rincian = total`, `satuan = persen` sesuai `K-004`).
-   * `SDG_0852_SEX_AGE_RT` (**24 baris**), `UNE_DEAP_SEX_AGE_RT` (**74 baris**), dan `SDG_0852_SEX_DSB_RT` (**9 baris**, `asal_nilai = pembanding`): disaring hanya pada rincian agregat keseluruhan usia 15+ (`SEX_T|AGE_YTHADULT_YGE15` dan `SEX_T|DSB_STATUS_TOTAL`) agar satu baris per seri ? periode tanpa tumpang tindih kelompok umur (`K-031`, `K-032`).
-3. **Tabel Rekonsiliasi Lintas Sumber (`results/124450007/tabel_nasional.csv` ? 47 baris tahunan `1976`?`2025`, pembangkit `src/skala/tabel_nasional.py`)**: Menggabungkan keenam seri dari `data/gold/tabel_nasional.csv` secara horizontal per tahun kalender (`outer join`, mempertahankan baris `tanpa pasangan` seperti `1976`?`1985` yang hanya memiliki WDI `SL.UEM.TOTL.NE.ZS` = `1,921%` s.d. `2,098%`), menghitung kolom `selisih`, dan melabeli setiap baris dengan `kategori`.
+## 3. Masalah data dan penanganannya
 
-### 2. Ringkasan Empat Pasangan Rekonsiliasi (`P1`?`P4`) dan Tautan ke Baris Gold serta Keputusan
+| Jenis | Masalah dan baris terdampak | Keputusan | Alternatif ditolak | Log |
+|---|---|---|---|---|
+| Format | Kunci `datacontent` JSON BPS gabungan kode dengan panjang tidak seragam (2.000 baris JSON) | Diurai dengan mencocokkan kombinasi kode dari daftar kodenya; kunci tak cocok menghentikan proses | Memecah posisi tetap; melewati kunci | K-004 |
+| Format | Periode BPS berlabel Februari, Agustus, Tahunan (kode 189, 190, 191) | Dipetakan lewat label; di Silver menjadi YYYY, YYYY-02, YYYY-08 tanpa agregasi | Merata-ratakan ke tahunan | K-003, K-021 |
+| Format | ILO `UNE_DEAP_SEX_AGE_RT`: 2.661 baris triwulanan (`FREQ=Q`), hanya Q1 dan Q3 (2008-Q1 sampai 2023-Q3) | Dipetakan ke `YYYY-Qn`, `TIME_PERIOD` asli dipertahankan | Membiarkan; merata-ratakan | K-010 |
+| Format | Rincian ILO berupa kode `SEX\|AGE` dan `SEX\|DSB`: 94 kombinasi | Dienkode; tabel nasional memakai rincian keseluruhan | Mengabaikan dimensi | K-022, K-031 |
+| Satuan | `Persen` (BPS), `PT` (ILO), kosong (WDI) | Seluruh seri `persen` | Membiarkan berbeda | K-020 |
+| Wilayah | Susunan provinsi berubah; baris Indonesia bercampur provinsi | 38 provinsi 2025 menurut kode; 61 baris Indonesia (9999) dipisah dari grid provinsi dan panel; ILO `IDN` menjadi 9999 | Menggabung provinsi baru ke induk; menaruh nasional di panel | K-001, K-013, K-015, K-033 |
+| Missing | Grid 38 provinsi: 378 sel kosong struktural (provinsi belum ada) dan 1 missing aktual (Maluku, Tahunan 2000) | Hanya missing aktual dihitung missing; dibiarkan kosong, tidak diimputasi | Menghitung semua kosong sebagai missing; interpolasi | K-016, K-025 |
+| Missing | ILO: 0 sel celah serentak, 0 sel celah khusus rincian | Tidak ada imputasi | Interpolasi | K-017 |
+| Missing | Baris tanpa nilai tidak disimpan di Silver: 281 baris dibuang (9.853 pengamatan − 2.000 baris JSON BPS yang tidak dimuat − 7.572 baris Silver), di antaranya 55 baris WDI tanpa nilai (132 − 77); sisanya 226 baris ILO (5.721 − 5.495) `<ISI: konfirmasi semuanya bernilai kosong di data mentah>` | Dibuang di Silver (bukan di pembaca) | Membuang di pembaca | K-022 |
+| Outlier | 77 calon anomali var543 (dikoreksi dari 79): 75 outlier asli; 17 ditinjau (4 dicurigai) | Ditandai (`status_anomali`), nilai tidak diubah | Menghapus atau mengubah nilai | K-024, K-026, K-036, K-039 |
+| Outlier | ILO: 0 calon anomali | Tidak ada | | K-019 |
+| Patahan | 2 tahun-periode ditandai (Tahunan 1994 dan 2001), hanya dugaan; Februari 2021 diperlakukan sebagai guncangan, bukan patahan | Ditandai, nilai tidak diubah | Menyetarakan nilai | K-027 |
+| Duplikat | CSV dan JSON BPS identik (2.000 dari 2.000 nilai, 0 selisih) | CSV menjadi sumber utama di Silver; 2.000 baris JSON tidak dimuat | Memuat keduanya | K-006, K-021 |
+| Duplikat | 0 kunci kembar (BPS dan ILO); aturan pemilihan snapshot belum terpicu karena hanya satu snapshot per sumber | Aturan tertulis, diuji dengan Silver tiruan | Menghentikan pipeline | K-018, K-028, K-037 |
+| Galat input | Tidak ada nilai di luar 0 sampai 100, tidak ada dugaan salah desimal | 0 perbaikan | Menghapus baris yang dicurigai | K-029 |
 
-| Pasangan | Seri Utama (BPS) | Seri Pembanding | Periode Tumpang Tindih | Selisih Median (`BPS - Pembanding`) | Rentang Selisih (`Min` s.d. `Maks`) | Tautan Baris Gold (`data/gold/tabel_nasional.csv`) & Keputusan (`log-keputusan.csv`) |
-|---|---|---|---|---|---|---|
-| **P1** | `var543` (`9999`, Tahunan `1986`?`2004` & Agustus `2005`?`2023`) | WDI `SL.UEM.TOTL.NE.ZS` *(estimasi nasional)* | 36 tahun (`1986`?`2023`) | **+1,5830 pp** | `-0,0060` s.d. `+3,2950 pp` | `var543` (`asal_nilai=baris_indonesia`, 61 baris) vs `SL.UEM.TOTL.NE.ZS` (`rincian=total`, 42 baris); contoh baris `2023`: `var543` (`2023-08`) = `5,320%` vs `SL.UEM.TOTL.NE.ZS` (`2023`) = `3,424%` (`selisih = +1,896 pp`). Keputusan: `K-004`, `K-030`, `K-033`, `K-035`. |
-| **P2** | `var543` (`9999`, Tahunan `1986`?`2004` & Agustus `2005`?`2025`) | WDI `SL.UEM.TOTL.ZS` *(estimasi model ILO)* | 34 tahun (`1991`?`2025`) | **+1,6510 pp** | `-0,0060` s.d. `+3,2950 pp` | `var543` (`asal_nilai=baris_indonesia`, 61 baris) vs `SL.UEM.TOTL.ZS` (`rincian=total`, 35 baris); contoh baris `2023`: `var543` (`2023-08`) = `5,320%` vs `SL.UEM.TOTL.ZS` (`2023`) = `3,308%` (`selisih = +2,012 pp`). Keputusan: `K-004`, `K-030`, `K-033`, `K-035`. |
-| **P3** | `var543` (`9999`, Tahunan `2000`?`2004` & Agustus `2005`?`2023`) | ILOSTAT `SDG_0852_SEX_AGE_RT` (`SEX_T\|AGE_YTHADULT_YGE15`) | 24 tahun (`2000`?`2023`) | **+1,8625 pp** | `+0,0020` s.d. `+3,2950 pp` | `var543` (`asal_nilai=baris_indonesia`) vs `SDG_0852_SEX_AGE_RT` (`rincian=SEX_T\|AGE_YTHADULT_YGE15`, 24 baris); contoh baris `2000` (`6,080%` vs `6,078%`) dan `2023` (`5,320%` vs `3,424%`). Keputusan: `K-030`, `K-031`, `K-032`, `K-035`. |
-| **P4** | *(Tidak ada padanan BPS di paket)* | ILOSTAT `SDG_0852_SEX_DSB_RT` *(konteks disabilitas)* | 14 tahun (`2010`?`2023`, 78 baris Silver / 9 baris Gold) | *Tidak dihitung* | *Konteks disparitas* | `SDG_0852_SEX_DSB_RT` (`rincian=SEX_T\|DSB_STATUS_TOTAL`, 9 baris pada `data/gold/tabel_nasional.csv`, contoh `2023` = `3,424%`) serta rincian `DIS`/`NODIS` di `data/silver/silver.parquet`. Kategori: `tanpa pasangan`. Keputusan: `K-031`, `K-032`. |
+## 4. Integrasi dan rekonsiliasi
 
-### 3. Penjelasan Selisih dan Pemetaan Periode Survei (Tertaut ke Baris Gold & Keputusan)
-1. **Perbedaan Definisi Operasional (`definisi berbeda` & `metode berbeda` ? `K-004`, `K-030`, `K-031`)**:
-   * Pada baris Gold tahun `2000`, `var543` (`periode=2000`, `asal_nilai=baris_indonesia`, berkas `bps/2026-10-17/sdg8_tpt.csv`) tercatat **6,080%**, sementara `SDG_0852_SEX_AGE_RT` (`periode=2000`, `rincian=SEX_T|AGE_YTHADULT_YGE15`, berkas `ilostat/2026-10-20/data/DF_SDG_0852_SEX_AGE_RT.csv`) tercatat **6,078%** dan `SL.UEM.TOTL.NE.ZS` (`periode=2000`, berkas `wdi/2026-10-20/data/kelompok-07-hal-01.json`) tercatat **6,077%** (selisih pembulatan `+0,0020` hingga `+0,0030 pp`).
-   * Sebaliknya, pada baris Gold tahun `2023`, `var543` (`periode=2023-08`, `nilai_nasional=5,320%`) lebih tinggi **+1,8960 pp** dibandingkan `SDG_0852_SEX_AGE_RT` (`periode=2023`, `nilai_nasional=3,424%`) dan `SL.UEM.TOTL.NE.ZS` (`periode=2023`, `nilai_nasional=3,424%`). Selisih sistematis ini (median **+1,8625 pp** pada `P3` dan **+1,5830 pp** pada `P1`) terjadi karena definisi TPT nasional Sakernas BPS mencakup penduduk yang tidak aktif mencari kerja karena merasa tidak mungkin mendapat pekerjaan (*discouraged workers*) serta yang sudah diterima bekerja tetapi belum mulai bekerja, sedangkan seri harmonisasi ILO menerapkan kriteria pencarian kerja aktif yang lebih ketat.
-2. **Perbandingan Dua Versi WDI (`P1` vs `P2` ? `K-004`)**:
-   * Pada `data/gold/tabel_nasional.csv`, seri estimasi nasional `SL.UEM.TOTL.NE.ZS` (`42` baris) dan estimasi model ILO `SL.UEM.TOTL.ZS` (`35` baris) memiliki median selisih **0,0000 pp** di seluruh 32 tahun tumpang tindih (`1991`?`2023`), dengan deviasi absolut maksimum **0,1160 pp** pada baris Gold tahun `2023` (`3,424%` vs `3,308%`). Keduanya konsisten merepresentasikan deret standar ILO, sedangkan perbedaan cakupan tahun (`1976`?`2023` vs `1991`?`2025`) menghasilkan baris `tanpa pasangan` pada `results/124450007/tabel_nasional.csv`.
-3. **Konsekuensi Bulan Survei (`P3` ? `K-002`, `K-030`, `K-035`, `K-038`)**:
-   * Sesuai keputusan `K-002`, `K-035`, dan `K-038`, periode Februari (`YYYY-02`) dan Agustus (`YYYY-08`) pada `var543` tidak pernah dirata-ratakan menjadi tahunan, baik di `data/gold/panel.parquet` (1.939 baris: 747 Februari, 709 Agustus, 483 Tahunan) maupun di `data/gold/tabel_nasional.csv` (61 baris `var543`: 18 Tahunan `1986`?`2004`, 22 Februari, dan 21 Agustus `2005`?`2026-02`).
-   * Uji silang pada baris Gold `2005`?`2023` (19 tahun) menunjukkan selisih median `BPS Agustus - ILOSTAT` sebesar **+1,7640 pp**, sedikit lebih tinggi dibandingkan `BPS Februari - ILOSTAT` (**+1,6900 pp**). Pada tabel rekonsiliasi (`results/124450007/tabel_nasional.csv`), selisih ini dipertahankan tanpa imputasi atau penyesuaian paksa (`K-030`) dan diklasifikasikan ke kategori baku (`definisi berbeda`, `metode berbeda`, `vintage berbeda`, `cakupan berbeda`, atau `tanpa pasangan`).
-4. **Konteks Disabilitas (`P4` ? `K-031`, `K-032`)**:
-   * Sesuai keputusan `K-031` dan `K-032`, `data/gold/tabel_nasional.csv` memuat **9 baris** `SDG_0852_SEX_DSB_RT` pada agregat `rincian = SEX_T|DSB_STATUS_TOTAL` (misalnya baris Gold tahun `2023`: `nilai_nasional = 3,424%`, identik dengan `SDG_0852_SEX_AGE_RT` tahun `2023`), sedangkan rincian disparitasnya (`78` baris Silver, 9 kombinasi `SEX` ? `DSB_STATUS`) dipertahankan di `data/silver/silver.parquet` tanpa masuk ke panel provinsi. Pada tahun `2023`, TPT penduduk disabilitas (`SEX_T|DSB_STATUS_DIS` = **3,352%**) tercatat sedikit di bawah penduduk non-disabilitas (`SEX_T|DSB_STATUS_NODIS` = **3,424%**), dengan status pasangan `tanpa pasangan` karena `var543` BPS tidak memuat rincian disabilitas.
+**Tabel nasional** (`data/gold/tabel_nasional.parquet`, dibuat `python pipeline.py`): 245 baris, satu baris per seri dan periode.
+Kolom `asal_nilai` menyatakan asal angka: `baris_indonesia` (61 baris `var543`, baris Indonesia yang diterbitkan BPS)
+atau `pembanding` (184 baris: ILO dan WDI). Agregat provinsi tidak dipakai karena BPS menerbitkan baris Indonesia untuk
+61 dari 61 periode; aturan bila baris itu hilang: bobot yang benar adalah angkatan kerja provinsi, yang tidak ada di paket,
+sehingga periode itu dinyatakan tanpa padanan nasional (K-030). Pembanding ILO memakai rincian keseluruhan usia 15+ (K-031). Panel Gold provinsi (`data/gold/panel.parquet`)
+berisi 1.939 baris untuk 38 provinsi, hanya `var543`; 5.572 baris pembanding (ILO dan WDI) dan 61 baris nasional tidak masuk panel
+(K-023, K-032 sampai K-038).
 
-### 4. Alasan Pemilihan Basis Data (JSON vs SQL)
-Pada tahap penyimpanan, kami memilih menyimpan data ke dalam basis data SQL (SQLite untuk lapis Silver, DuckDB untuk lapis Gold) dengan alasan sebagai berikut:
-1. **Integritas Data:** SQL memungkinkan penerapan kunci primer (primary key) yang mencegah duplikasi data secara otomatis, dan validasi tipe data (tipe kolom yang jelas).
-2. **Performa Analitik:** Untuk keperluan agregasi panel dan rekonsiliasi, DuckDB (yang bersifat kolumnar) mengeksekusi query jauh lebih cepat dibandingkan membaca file Parquet atau JSON secara langsung.
-3. **Perbandingan dengan JSON Mentah:** Menyimpan respons JSON mentah di folder `data/raw/` (lapis Bronze) sangat penting untuk arsip agar struktur asli dari sumber (BPS, WDI, ILO) tetap utuh. Namun, JSON mentah sangat tidak efisien untuk analisis karena tidak memiliki skema yang kaku dan query-nya akan sangat lambat. Oleh karena itu, JSON disimpan sebagai arsip, sementara analisis dilakukan pada SQL.
+| Seri | Peran | Baris | Periode | Berkas sumber |
+|---|---|---:|---|---|
+| `var543` | utama | 61 | 1986 sampai 2026-02 | `bps/2026-10-17/sdg8_tpt.csv` |
+| `SDG_0852_SEX_AGE_RT` | pembanding | 24 | 2000 sampai 2023 | `ilostat/2026-10-20/data/DF_SDG_0852_SEX_AGE_RT.csv` |
+| `SDG_0852_SEX_DSB_RT` | pembanding | 9 | 2010 sampai 2023 | `ilostat/2026-10-20/data/DF_SDG_0852_SEX_DSB_RT.csv` |
+| `UNE_DEAP_SEX_AGE_RT` | pembanding | 74 | 1976 sampai 2023-Q3 | `ilostat/2026-10-20/data/DF_UNE_DEAP_SEX_AGE_RT.csv` |
+| `SL.UEM.TOTL.ZS` | pembanding | 35 | 1991 sampai 2025 | `wdi/2026-10-20/data/kelompok-07-hal-01.json` |
+| `SL.UEM.TOTL.NE.ZS` | pembanding | 42 | 1976 sampai 2023 | `wdi/2026-10-20/data/kelompok-07-hal-01.json` |
 
-## Validasi dan reproduksibilitas
-*(Catatan Sprint 1 — dilengkapi kembali pada Sprint 2–3 setelah lapisan Gold selesai)*
+**Rekonsiliasi seri utama vs pembanding.** Validasi Gold pada pipeline melaporkan rekonsiliasi berpasangan 47 baris, 34 di antaranya
+berkategori. `<ISI oleh pemilik Integrasi: berkas tabel rekonsiliasi di data/gold/, ringkasan selisih per pembanding, dan penjelasan 13 baris yang belum berkategori>`.
+Kategori yang dipakai: definisi berbeda, metode berbeda, vintage berbeda, cakupan berbeda, belum terjelaskan. Angka dasar dapat dihitung dari
+tabel nasional dengan perintah di Lampiran (butir 4). Catatan yang harus dijaga jujur: kunci periode BPS (`YYYY-02`, `YYYY-08` sejak 2005)
+tidak sama dengan ILO (`YYYY`, `YYYY-Q1`, `YYYY-Q3`) dan WDI (`YYYY`), sehingga pencocokan langsung hanya terjadi pada tahun yang BPS terbitkan sebagai
+`YYYY`. Dugaan Februari dengan Q1 dan Agustus dengan Q3 belum diverifikasi dari metadata dan tidak boleh ditulis sebagai fakta sebelum dicek.
+Bila tabel rekonsiliasi belum dibuat, tulis itu di bagian keterbatasan, jangan dikarang.
 
-- **Validasi Dasar Silver (`src/validasi/__init__.py`):** Telah diimplementasikan dan dijalankan terhadap `data/silver/silver.parquet` (7.572 baris, 6 seri, 39 wilayah) dengan hasil **5/5 aturan lolos** (kelengkapan 11 kolom wajib, rentang nilai `0–100`, kesesuaian format `periode` dengan `jenis_periode`, keunikan kunci komposit, dan konsistensi satuan `persen` per seri). Hasil metrik tersimpan di `results/124450012/metrics.json`.
-- **Dokumentasi & Penelusuran Lineage (`docs/data-dictionary.md`):** Seluruh 11 kolom wajib tabel Silver telah didokumentasikan (nama, tipe data, satuan, arti, dan asal data), dilengkapi contoh verifikasi penelusuran satu baris aktual Silver hingga ke berkas mentahnya melalui `_berkas_raw` dan kecocokan sidik SHA-256 (`_sha256_raw`).
-- **Rencana Sprint 2–3:** Menambahkan aturan validasi lapisan Gold (termasuk pencegahan tumpang tindih kelompok umur ILO dalam satu penjumlahan) serta melengkapi tabel kamus kolom Gold pada `docs/data-dictionary.md`.
+## 5. Validasi dan reproduksibilitas
 
-## Pembagian kerja
+**Aturan validasi dan hasilnya.** Validasi Silver: LOLOS 5/5 aturan (7.572 baris); validasi Gold: LOLOS 5/5 aturan (panel 1.939 sel, nasional 245 baris, rekonsiliasi
+berpasangan 34/47 baris berkategori), keduanya dari keluaran `python pipeline.py` pada `main`; `<ISI daftar kelima aturan dari src/validasi>`;
+pemeriksa skema: `python -m src.common.skema data/silver/silver.parquet` → `<ISI keluaran>`. Tabel nasional: 6 seri ada, kunci
+`(seri_kode, periode)` unik, setiap `_berkas_raw` dan `_sha256_raw` sama dengan MANIFEST (galat menghentikan pipeline).
+
+**Waktu `python pipeline.py` dari nol:** tahap ekstraksi 0,2 s, silver 0,4 s, gold 0,5 s, validasi 0,1 s (jumlah 1,2 s, tidak termasuk
+`unduh_data.py` dan pembuatan venv); `<ISI waktu total pada klon bersih>`.
+
+**Perintah reproduksi** (harus sama dengan README):
+
+```bash
+git clone <url-repo-tim> && cd <nama-repo>
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python unduh_data.py --kasus 11
+python pipeline.py
+python -m src.common.skema data/silver/silver.parquet
+```
+
+**Keterbatasan yang tersisa.**
+- Kode dimensi ILO (SEX, AGE, DSB) belum dipetakan ke label dari daftar kode; DSD hanya merujuk daftar kodenya lewat URN (K-011).
+- Triwulan ILO hanya Q1 dan Q3; penyebabnya belum diverifikasi dari metadata (K-010).
+- Februari 2021 diperlakukan sebagai guncangan, dan Tahunan 1994 dan 2001 hanya dugaan patahan (K-027).
+- Aturan pemilihan snapshot (K-037) belum pernah terpicu pada data asli karena hanya satu snapshot per sumber.
+- Pembandingan hasil reproduksi dilakukan lewat CSV Gold; berkas parquet bisa berbeda byte antarlingkungan padahal isinya sama.
+- Tidak ada folder uji terpisah; uji sintetis ada di modul pembaca dan modul tabel nasional.
+- `<ISI: analisis arsip WDI dan pandas vs DuckDB dikerjakan atau tidak; bila tidak, tulis "tidak sempat dikerjakan">`.
+- `<ISI: keterbatasan lain dari anggota Integrasi, Penyimpanan, dan Validasi>`.
+
+## 6. Pembagian kerja
+
 | Anggota | NIM | Komponen | Tugas sampingan | Bagian laporan yang ditulis |
 |---|---|---|---|---|
-| Bryan Paskah Telaumbanua | 124450003 | Ekstraksi dan lineage | Koordinator | Data dan lineage |
-| Muhammad Fathiy Zumar Yazid | 124450081 | Profil dan pembersihan | Penjaga Data & Evaluasi | Masalah data dan penanganannya (profil & anomali) |
-| Ayake Alfatih Ramadan | 124450108 | Transformasi dan panel | Analis Utama | Masalah data dan penanganannya (transformasi & katalog), Analisis panel |
-| Rafli Al Mansyah Tambunan | 124450007 | Integrasi, penyimpanan, dan skala | Integrator | Integrasi dan rekonsiliasi |
-| Haikal Seventino Tamba | 124450012 | Validasi dan dokumentasi | Reproduksi & Demo | Validasi dan reproduksibilitas |
+| Bryan Paskah Telaumbanua | 124450003 | Ekstraksi dan lineage; tabel nasional Gold | `<ISI>` | Bagian 2; bagian 4 (tabel nasional) |
+| Muhammad Fathiy Zumar Yazid | 124450081 | `<ISI; dari log: pembersihan K-015 sampai K-019 dan K-024 sampai K-029, aturan Gold K-032 sampai K-039>` | Penjaga data (verifikasi hash) | `<ISI>` |
+| `<ISI nama>` | 124450108 | `<ISI; dari log: transformasi K-020 sampai K-023>` | `<ISI>` | `<ISI>` |
+| `<ISI nama>` | 124450007 | `<ISI>` | `<ISI>` | `<ISI>` |
+| `<ISI nama>` | 124450012 | `<ISI>` | `<ISI>` | `<ISI>` |
+
+Laporan perorangan: `reports/individu/<nim>.md`. Log pemakaian AI: `AI_LOG.md`.
+
+## Lampiran. Menarik ulang angka
+
+```bash
+# 1. Baris Silver per seri dan berkas (bagian 2, 3)
+python -c "import pandas as pd; s=pd.read_parquet('data/silver/silver.parquet'); print(len(s)); print(s.groupby(['seri_kode','_berkas_raw']).size())"
+# 2. Tabel nasional per seri dan asal (bagian 4)
+python -c "import pandas as pd; t=pd.read_parquet('data/gold/tabel_nasional.parquet'); print(t.groupby(['seri_kode','asal_nilai']).size())"
+# 3. Log keputusan (bagian 3)
+python -c "import pandas as pd; d=pd.read_csv('log-keputusan.csv'); print(d.shape, d['id'].is_unique); print(d.groupby('tahap').size())"
+# 4. Selisih dasar seri utama vs pembanding pada periode yang kuncinya sama (bagian 4)
+python -c "
+import pandas as pd
+t = pd.read_parquet('data/gold/tabel_nasional.parquet')
+u = t[t.seri_kode=='var543'].set_index('periode').nilai_nasional
+for s in t.seri_kode.unique():
+    if s == 'var543': continue
+    p = t[t.seri_kode==s].set_index('periode').nilai_nasional
+    k = u.index.intersection(p.index)
+    print(s, 'periode sama:', len(k), '| median selisih mutlak:', round((p[k]-u[k]).abs().median(), 3) if len(k) else '-')
+"
+# 5. Ringkasan tabel nasional dengan lineage
+python -m src.gold.nasional --laporan
+```
