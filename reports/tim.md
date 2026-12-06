@@ -75,7 +75,7 @@ Validasi otomatis dijalankan terintegrasi di akhir `python pipeline.py` dan meng
 Uji reproduksi dari klon bersih pada direktori kosong (`/tmp/uji-klon-sprint3`) mencatat total waktu **24,67 detik** dari `git clone` hingga validasi selesai (jauh di bawah batas maksimum 15 menit), dengan rincian eksekusi `python pipeline.py` selama **0,6 detik** (`ekstraksi` 0,2 s, `silver` 0,1 s, `gold` 0,2 s, `validasi` 0,1 s):
 
 ```bash
-git clone [https://github.com/bryanpaskahtelaumbanua/capstone-dw-kelompok-11.git](https://github.com/bryanpaskahtelaumbanua/capstone-dw-kelompok-11.git) && cd capstone-dw-kelompok-11
+git clone https://github.com/bryanpaskahtelaumbanua/capstone-dw-kelompok-11.git && cd capstone-dw-kelompok-11
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python unduh_data.py --kasus 11
