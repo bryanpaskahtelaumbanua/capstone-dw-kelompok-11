@@ -62,11 +62,31 @@ Pada tahap penyimpanan, kami memilih menyimpan data ke dalam basis data SQL (SQL
 3. **Perbandingan dengan JSON Mentah:** Menyimpan respons JSON mentah di folder `data/raw/` (lapis Bronze) sangat penting untuk arsip agar struktur asli dari sumber (BPS, WDI, ILO) tetap utuh. Namun, JSON mentah sangat tidak efisien untuk analisis karena tidak memiliki skema yang kaku dan query-nya akan sangat lambat. Oleh karena itu, JSON disimpan sebagai arsip, sementara analisis dilakukan pada SQL.
 
 ## Validasi dan reproduksibilitas
-*(Catatan Sprint 1 — dilengkapi kembali pada Sprint 2–3 setelah lapisan Gold selesai)*
 
-- **Validasi Dasar Silver (`src/validasi/__init__.py`):** Telah diimplementasikan dan dijalankan terhadap `data/silver/silver.parquet` (7.572 baris, 6 seri, 39 wilayah) dengan hasil **5/5 aturan lolos** (kelengkapan 11 kolom wajib, rentang nilai `0–100`, kesesuaian format `periode` dengan `jenis_periode`, keunikan kunci komposit, dan konsistensi satuan `persen` per seri). Hasil metrik tersimpan di `results/124450012/metrics.json`.
-- **Dokumentasi & Penelusuran Lineage (`docs/data-dictionary.md`):** Seluruh 11 kolom wajib tabel Silver telah didokumentasikan (nama, tipe data, satuan, arti, dan asal data), dilengkapi contoh verifikasi penelusuran satu baris aktual Silver hingga ke berkas mentahnya melalui `_berkas_raw` dan kecocokan sidik SHA-256 (`_sha256_raw`).
-- **Rencana Sprint 2–3:** Menambahkan aturan validasi lapisan Gold (termasuk pencegahan tumpang tindih kelompok umur ILO dalam satu penjumlahan) serta melengkapi tabel kamus kolom Gold pada `docs/data-dictionary.md`.
+### 1. Aturan Validasi Otomatis dan Hasil (`src/validasi/__init__.py`)
+Validasi otomatis dijalankan terintegrasi di akhir `python pipeline.py` dan menghasilkan **10/10 aturan lolos** (`results/124450012/metrics.json`):
+- **Aturan 1–5 (Silver — `data/silver/silver.parquet`, 7.572 baris):** Kelengkapan 11 kolom wajib, rentang nilai `[0, 100]` persen (`min = 0,25%`, `maks = 54,10%`), kesesuaian pola `periode` dengan `jenis_periode` (`tahun`, `bulan`, `triwulan`), keunikan kunci komposit `(sumber, seri_kode, wilayah_kode, periode, rincian, _berkas_raw)` (`0` duplikat), dan konsistensi satuan `persen` di seluruh 6 seri (**5/5 lolos**).
+- **Aturan 6–7 (Gold Panel — `data/gold/panel.parquet`, 1.939 sel × 38 provinsi):** Keunikan kunci `(wilayah_kode, periode)` tanpa baris nasional `9999` serta ketelusuran nilai dan `_sha256_raw` 1:1 terhadap `silver.parquet` (**2/2 lolos**).
+- **Aturan 8–9 (Gold Nasional — `data/gold/tabel_nasional.parquet`, 245 baris):** Pencegahan tumpang tindih kelompok umur/disabilitas ILOSTAT (tepat 1 agregat `SEX_T` usia 15+ per periode) serta ketelusuran nilai dan `_sha256_raw` terhadap `silver.parquet` (**2/2 lolos**).
+- **Aturan 10 (Rekonsiliasi — `results/124450007/tabel_nasional.csv`, 47 tahun):** Kelengkapan label `kategori` pada seluruh pasangan tahun beririsan `var543` vs `SL.UEM.TOTL.ZS` (**34/34 baris berpasangan lolos**).
+- **Pemeriksaan Skema Minimal (`python -m src.common.skema data/silver/silver.parquet`):** Lolos tanpa galat (`7,572 baris, 6 seri, 39 wilayah, 5 berkas sumber`).
+
+### 2. Waktu Eksekusi dan Perintah Reproduksi dari Nol
+Uji reproduksi dari klon bersih pada direktori kosong (`/tmp/uji-klon-sprint3`) mencatat total waktu **24,67 detik** dari `git clone` hingga validasi selesai (jauh di bawah batas maksimum 15 menit), dengan rincian eksekusi `python pipeline.py` selama **0,6 detik** (`ekstraksi` 0,2 s, `silver` 0,1 s, `gold` 0,2 s, `validasi` 0,1 s):
+
+```bash
+git clone [https://github.com/bryanpaskahtelaumbanua/capstone-dw-kelompok-11.git](https://github.com/bryanpaskahtelaumbanua/capstone-dw-kelompok-11.git) && cd capstone-dw-kelompok-11
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python unduh_data.py --kasus 11
+python pipeline.py
+python -m src.common.skema data/silver/silver.parquet
+```
+
+### 3. Keterbatasan yang Tersisa
+1. **Pemisahan Eksekusi Skala & SQL:** Pemuatan basis data SQLite/DuckDB (`python -m src.skala.muat_ke_db`) dan pembangkitan tabel rekonsiliasi lintas sumber (`python -m src.skala.tabel_nasional`) masih dijalankan sebagai perintah terpisah di luar orkestrator utama `pipeline.py`.
+2. **Ketidaksinkronan Bulan Survei:** Perbandingan tahunan antara BPS (`var543`, survei semesteran Februari dan Agustus sejak 2005) dengan seri tahunan WDI dan ILOSTAT masih memetakan titik Agustus ke tahun kalender tanpa penyesuaian musiman karena data mikro bulanan Sakernas tidak tersedia dalam paket kasus.
+3. **Keterbatasan Rincian Wilayah Pembanding:** Seluruh 5 seri pembanding WDI dan ILOSTAT hanya tersedia pada tingkat agregat nasional (`wilayah_kode = 9999`), sehingga validasi silang lintas sumber tidak dapat dilakukan pada level 38 provinsi.
 
 ## Pembagian kerja
 | Anggota | NIM | Komponen | Tugas sampingan | Bagian laporan yang ditulis |
